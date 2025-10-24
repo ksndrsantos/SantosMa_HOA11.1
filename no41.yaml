@@ -1,0 +1,61 @@
+---
+- name: Configure CentOS, Deploy and Manage Nginx Container
+  hosts: all
+  become: yes
+
+  vars:
+    container_name: webserver_prod
+    image_name: nginx:latest
+    host_port: 8080
+
+  tasks:
+    - name: Ensure Python dependencies and Docker packages are installed on CentOS/RHEL
+      ansible.builtin.dnf:
+        name:
+          - epel-release
+          - python3
+          - python3-pip
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+        state: present
+      when: ansible_os_family == "RedHat"
+
+    - name: Install 'docker' Python package for Ansible
+      ansible.builtin.pip:
+        name: docker
+        executable: pip3
+        state: present
+
+    - name: Ensure 'docker' service is running and enabled
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: yes
+
+    - name: Add remote user to the 'docker' group
+      ansible.builtin.user:
+        name: "{{ ansible_user }}"
+        groups: docker
+        append: yes
+
+    - name: Pull the latest Nginx image
+      community.docker.docker_image:
+        name: "{{ image_name }}"
+        source: pull
+
+    - name: Create and run the Nginx container
+      community.docker.docker_container:
+        name: "{{ container_name }}"
+        image: "{{ image_name }}"
+        state: started
+        restart_policy: always
+        ports:
+          - "{{ host_port }}:80"
+
+  handlers:
+    - name: Start Docker Service
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: yes
